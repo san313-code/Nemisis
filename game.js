@@ -9,9 +9,9 @@ let chosen=0,level=0,mode='menu',player,enemies=[],drops=[],particles=[],camera=
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),rnd=(a,b)=>a+Math.random()*(b-a);
 function persist(){try{localStorage.setItem('sw-save'+(slot>1?slot:''),JSON.stringify(save))}catch{}}
 function sound(freq=200,dur=.1,type='sine',v=.06){if(muted||vol.sfx<=0)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();let o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(35,freq*.55),audio.currentTime+dur);g.gain.setValueAtTime(v*vol.sfx,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}catch{}}
-function panel(html){screen.innerHTML=`<div class="panel">${html}</div>`}function btn(label,fn,cls=''){return `<button class="${cls}" data-action="${fn}">${label}</button>`}function showMenu(){gm='story';mode='menu';hud.classList.add('hidden');touch.classList.add('hidden');panel(`<h1>⚔ SHADOW WARRIORS</h1><h2>RISE OF LEGENDS</h2><p>Six heroes. Six realms. One final showdown.</p><div class="row">${btn('▶ PLAY GAME','select','primary')}${btn('🗺 LEVELS','levels')}${btn('⚔ MODES','modes')}${btn('⛺ CAMP','camp')}${btn('⚙ SETTINGS','settings')}</div><p>🏆 Total score ${save.score} &nbsp; 🪙 ${save.coins} &nbsp; ✨ XP ${save.xp}</p><small>${hint()}</small>`);screen.firstElementChild.classList.add('title')}
+function panel(html){screen.innerHTML=`<div class="panel">${html}</div>`}function btn(label,fn,cls=''){return `<button class="${cls}" data-action="${fn}">${label}</button>`}function showMenu(){gm='story';mode='menu';hud.classList.add('hidden');touch.classList.add('hidden');panel(`<h1>⚔ Nemisis</h1><p>Six heroes. Six realms. One final showdown.</p><div class="row">${btn('▶ PLAY GAME','select','primary')}${btn('🗺 LEVELS','levels')}${btn('⚔ MODES','modes')}${btn('⛺ CAMP','camp')}${btn('⚙ SETTINGS','settings')}</div><p>🏆 Total score ${save.score} &nbsp; 🪙 ${save.coins} &nbsp; ✨ XP ${save.xp}</p><small>${hint()}</small>`);screen.firstElementChild.classList.add('title')}
 function select(){mode='select';panel(`<h1>CHOOSE YOUR LEGEND</h1><div class="cards">${heroes.map((h,i)=>`<div class="card ${chosen===i?'selected':''}" data-hero="${i}"><img class="avatar" src="${portrait(i)}" alt=""><strong>${h[0]}</strong><small>Speed ${h[3]}, Power ${h[4]}</small><p>${h[5]}</p></div>`).join('')}</div><div class="row">${btn('BACK','menu')}${btn('CHOOSE LEVEL','levels','primary')}</div>`)}
-function chooseLevel(){mode='levels';panel(`<h1>SELECT A REALM</h1><div class="row">${levels.map((l,i)=>`<button data-level="${i}" ${i>=save.unlocked?'disabled':''}>${i+1}. ${l[0]} ${i>=save.unlocked?'(locked)':''}</button>`).join('')}</div><p>Hero: ${heroes[chosen][0]}, Unlocked ${save.unlocked}/6</p><div class="row">${btn('CHARACTERS','select')}${btn('MENU','menu')}</div>`)}
+function chooseLevel(){gamepadLevel=0;mode='levels';panel(`<h1>SELECT A REALM</h1><div class="row">${levels.map((l,i)=>`<button data-level="${i}" ${i>=save.unlocked?'disabled':''}>${i+1}. ${l[0]} ${i>=save.unlocked?'(locked)':''}</button>`).join('')}</div><p>Hero: ${heroes[chosen][0]}, Unlocked ${save.unlocked}/6</p><div class="row">${btn('CHARACTERS','select')}${btn('MENU','menu')}</div>`)}
 function begin(i){run={wave:0,start:i};level=i;mode='play';screen.innerHTML='';hud.classList.remove('hidden');touch.classList.remove('hidden');let h=heroes[chosen],boost=Math.floor(save.xp/350);player={x:75,y:410,vx:0,vy:0,hp:110+boost*8,max:110+boost*8,en:100,face:1,jumps:0,inv:0,cd:0,special:0,combo:0,comboTime:0,blocking:false,dodge:0,colour:h[2],step:0,chain:0,hold:0,buf:0,blockT:0,air:false,trail:[],form:0,formT:0,rage:0,speed:h[3]*53,power:h[4]+boost*.3};enemies=[];drops=[];particles=[];newWorld();fx=[];slow=0;shots=[];talk=null;flash=0;camera=0;elapsed=0;spawned=0;bossSpawned=false;checkpoint=0;shake=0;attackId=0;keys={};press={};sound(440,.2)}
 function finish(win){if(gm!=='story'){modeEnd(win);return}if(win)jingle();mode=win?'win':'lose';touch.classList.add('hidden');if(win){let reward=100*(level+1)+Math.round(player.hp)*3,coins=20+level*15,xp=80+level*45;persist();if(questDone()){coins+=60;xp+=120}save.score+=reward;save.coins+=coins;save.xp+=xp;save.unlocked=Math.max(save.unlocked,Math.min(6,level+2));persist();sound(760,.5);panel(`<h1>VICTORY</h1><h2>${levels[level][0]} CLEARED</h2><p>+${reward} points &nbsp; +${coins} coins &nbsp; +${xp} XP</p><div class="row">${level<5?btn('NEXT STAGE','next','primary'):btn('PLAY AGAIN','restart','primary')}${btn('LEVEL SELECT','levels')}${btn('MAIN MENU','menu')}</div>`)}else{sound(100,.5,'sawtooth');panel(`<h1>GAME OVER</h1><p>The legend has fallen. Rise and fight again.</p><div class="row">${btn('RETRY','restart','primary')}${btn('MAIN MENU','menu')}</div>`)}}
 const actions={menu:showMenu,select,levels:chooseLevel,settings,resume:()=>{mode='play';screen.innerHTML=''},restart:()=>begin(run.start),next:()=>begin(Math.min(5,level+1)),sound:()=>{muted=!muted;settings()},music:()=>{music=!music;settings()}};
@@ -22,7 +22,43 @@ let binds={...DEF},waiting=null,fromPause=false;try{Object.assign(binds,JSON.par
 const keyName=c=>c?c.replace(/^Key|^Digit/,'').replace('ShiftLeft','Shift'):'-';
 function action(code){for(let a in binds)if(binds[a]===code)return a==='up'?'right':a==='down'?'left':a;return{ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ShiftRight:'sprint'}[code]}
 function setKey(k,on){if(on&&!keys[k])press[k]=true;keys[k]=on}
-function hint(){return 'Tap attack 3 times for a finisher, hold and release to charge. Dodge or block just as ! appears to counter. '+(mobile?'Drag the stick to move (push fully to sprint), Tap buttons to fight':`Move ${keyName(binds.left)}/${keyName(binds.right)}, Jump ${keyName(binds.jump)}, Sprint ${keyName(binds.sprint)}, Left click attack, Right click block, Power ${keyName(binds.special)}, Kick ${keyName(binds.kick)}, Dodge ${keyName(binds.dodge)}, Transform ${keyName(binds.transform)}, Pause P`)}
+let gpPrev={},gamepadLevel=0;
+const gpButton=(gp,i)=>!!(gp?.buttons[i]?.pressed);
+function gpEdge(gp,key,i){let on=gpButton(gp,i),was=gpPrev[key]||false;gpPrev[key]=on;return on&&!was}
+function pollGamepad(){
+ if(!navigator.getGamepads)return;
+ let gp;
+ try{gp=[...navigator.getGamepads()].find(p=>p&&p.connected)}catch{return}
+ if(!gp)return;
+ let a=gp.axes||[],x=a[0]||0,y=a[1]||0,d=(gp.buttons||[]).map(b=>!!b.pressed);
+ let left=x<-0.35||d[14],right=x>0.35||d[15],up=y<-0.35||d[12],down=y>0.35||d[13];
+ let axisLeftEdge=!gpPrev._left&&left,axisRightEdge=!gpPrev._right&&right;
+ if(mode==='play'){
+  setKey('left',left);setKey('right',right);setKey('jump',d[0]);setKey('attack',d[2]);
+  setKey('block',d[4]);setKey('kick',d[3]);setKey('dodge',d[1]);setKey('special',d[5]);setKey('transform',d[6]);setKey('sprint',d[7]||d[10]);
+  if(gpEdge(gp,'start',9)){mode==='play'?pause():actions.resume()}
+ }else{
+  setKey('left',false);setKey('right',false);setKey('jump',false);setKey('attack',false);setKey('block',false);setKey('kick',false);setKey('dodge',false);setKey('special',false);setKey('transform',false);setKey('sprint',false);
+  if(gpEdge(gp,'start',9)){if(mode==='pause')actions.resume();else if(mode==='play')pause()}
+  if(gpEdge(gp,'select',8) && mode!=='menu')actions.menu();
+  if(mode==='select'&&(gpEdge(gp,'left',14)||gpEdge(gp,'right',15)||axisLeftEdge||axisRightEdge)){
+   chosen=(chosen+(right||axisRightEdge?1:-1)+heroes.length)%heroes.length;select();
+  }
+  if(mode==='levels'){
+   if(gpEdge(gp,'left',14)||gpEdge(gp,'right',15)||axisLeftEdge||axisRightEdge){gamepadLevel=(gamepadLevel+(right||axisRightEdge?1:-1)+save.unlocked)%save.unlocked;if(gamepadLevel<0)gamepadLevel+=save.unlocked}
+  }
+  if(gpEdge(gp,'jump',0)){
+   if(mode==='levels'){if(gamepadLevel<save.unlocked)begin(gamepadLevel)}
+   else if(mode==='menu')actions.select();
+   else if(mode==='select')actions.levels();
+   else if(mode==='pause')actions.resume();
+   else if(mode==='win'||mode==='lose')actions.restart();
+   else {let primary=screen.querySelector('.panel .primary');(primary||screen.querySelector('.panel button'))?.click()}
+  }
+ }
+ gpPrev._left=left;gpPrev._right=right;gpPrev._up=up;gpPrev._down=down;
+}
+function hint(){return 'Tap attack 3 times for a finisher, hold and release to charge. Dodge or block just as ! appears to counter. '+(mobile?'Drag the stick to move (push fully to sprint), Tap buttons to fight':`Move ${keyName(binds.left)}/${keyName(binds.right)}, Jump ${keyName(binds.jump)}, Sprint ${keyName(binds.sprint)}, Left click attack, Right click block, Power ${keyName(binds.special)}, Kick ${keyName(binds.kick)}, Dodge ${keyName(binds.dodge)}, Transform ${keyName(binds.transform)}, Pause P. Ucom/controller: left stick/D-pad move, A jump, B dodge, X attack, Y kick, LB block, RB power, LT transform, RT sprint, Start pause.`)}
 function settings(){if(mode==='pause')fromPause=true;else if(mode!=='settings')fromPause=false;mode='settings';panel(`<h1>SETTINGS</h1><div class="row">${btn('Sound: '+(muted?'OFF':'ON'),'sound')}${btn('Music: '+(music?'ON':'OFF'),'music')}</div><div class="row">${[['mus','Music'],['sfx','Effects']].map(([k,n])=>`<label>${n} <input type="range" min="0" max="1" step="0.1" value="${vol[k]}" data-vol="${k}"></label>`).join('')}</div>${mobile?`<p>${hint()}</p>`:`<p>${hint()}</p><div class="binds">${Object.keys(DEF).map(a=>`<button data-bind="${a}">${NAMES[a]}: ${waiting===a?'press a key':keyName(binds[a])}</button>`).join('')}</div><div class="row">${btn('Reset keys','reset')}</div>`}${btn('BACK','back','primary')}`)}
 function showPause(){mode='pause';keys={};press={};resetStick();panel(`<h1>PAUSED</h1><div class="row">${btn('RESUME','resume','primary')}${btn('SETTINGS','settings')}${btn('RESTART','restart')}${btn('MAIN MENU','menu')}</div>`)}
 function pause(){if(mode==='play')showPause()}
@@ -274,4 +310,4 @@ for(let x=620;x<840;x+=24)B(x,218,14,14);ctx.drawImage(s.ground,0,0,960,540);
 [[4,590,398],[5,860,398],[2,725,388],[3,515,462],[1,875,462],[0,695,476]].forEach(([i,x,y],n)=>{let size=n>2?224:168,k=size/112,bob=Math.floor(t*2.5+n)&1;ctx.fillStyle='#0008';ctx.fillRect(x-22*k,y-3,44*k,6);glow(ctx,x,y-40*k,48*k,HERO[i][4]+'55');ctx.save();ctx.translate(x,y);if(i===1||i===5)ctx.scale(-1,1);ctx.drawImage(sprite('h'+i,HERO[i],'idle',bob,false),-52*k,-104*k,size,size);ctx.restore()});
 for(let i=0;i<50;i++){ctx.fillStyle=i%2?'#ffb45c':'#d58bff';ctx.fillRect((i*193+Math.sin(t+i)*24)%960,540-(i*71+t*(18+i%5*9))%540,4,4)}
 ctx.drawImage(s.front,0,0,960,540)}
-function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;tune(dt);if(mode==='play'){update(slow>0?dt*.35:dt);slow-=dt}if(mode==='play'||mode==='pause'||mode==='win'||mode==='lose')render();else if(mode==='menu')titleArt(t/1000);else{ctx.fillStyle='#10152d';ctx.fillRect(0,0,960,540);for(let i=0;i<70;i++){ctx.fillStyle=`rgba(180,160,255,${.1+(i%5)*.07})`;ctx.fillRect((i*137)%960,(i*89)%540,3,3)}}requestAnimationFrame(loop)}setDevice(matchMedia('(pointer: coarse)').matches);showMenu();requestAnimationFrame(loop);
+function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;tune(dt);pollGamepad();if(mode==='play'){update(slow>0?dt*.35:dt);slow-=dt}if(mode==='play'||mode==='pause'||mode==='win'||mode==='lose')render();else if(mode==='menu')titleArt(t/1000);else{ctx.fillStyle='#10152d';ctx.fillRect(0,0,960,540);for(let i=0;i<70;i++){ctx.fillStyle=`rgba(180,160,255,${.1+(i%5)*.07})`;ctx.fillRect((i*137)%960,(i*89)%540,3,3)}}requestAnimationFrame(loop)}setDevice(matchMedia('(pointer: coarse)').matches);showMenu();requestAnimationFrame(loop);
